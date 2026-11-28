@@ -42,13 +42,31 @@ of a surface is found the same way as one inside.
 
 ## Building
 
+Once:
+
 ```bash
-cargo test --workspace          # the library
-cd playground && npm install    # once: Babylon.js, Vite, TypeScript
-cargo install wasm-pack         # once, if it is not on the PATH
-cd .. && ./check.sh             # everything, and the page into playground/dist
-cd playground && npx vite       # the page, live
+cargo install wasm-pack                  # if it is not on the PATH
+rustup target add wasm32-unknown-unknown
+cd playground && npm install             # Babylon.js, Vite, TypeScript, Playwright
+npx playwright install chromium          # the browser the page is tested in
 ```
+
+Then, from the top of the repository:
+
+```bash
+./check.sh    # formatting, lint, the library's tests, the module, the page, and the page in a browser
+```
+
+To use the page yourself, the module built first (`check.sh` does it, or
+the `wasm-pack build` line in it):
+
+```bash
+cd playground && npx vite                # live, at http://localhost:5173, reloaded on every change
+cd playground && npm run preview         # the built page, at http://localhost:4174
+```
+
+The browser tests alone, the page built: `cd playground && npx playwright
+test` — or `npx playwright test --headed` to watch them.
 
 ## Licence
 

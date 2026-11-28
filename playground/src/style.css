@@ -93,7 +93,10 @@ main {
   min-height: 0;
   width: 100%;
   background: var(--panel);
-  border: 1px solid var(--line);
+  /* Drawn inside, not round: the box a pointer is measured in is the
+     one drawn on, to the pixel. */
+  outline: 1px solid var(--line);
+  outline-offset: -1px;
   border-radius: 6px;
   touch-action: none;
   cursor: crosshair;
@@ -103,7 +106,10 @@ main {
   height: 170px;
   width: 100%;
   background: var(--panel);
-  border: 1px solid var(--line);
+  /* Drawn inside, not round: the box a pointer is measured in is the
+     one drawn on, to the pixel. */
+  outline: 1px solid var(--line);
+  outline-offset: -1px;
   border-radius: 6px;
   touch-action: none;
 }
@@ -245,7 +251,10 @@ label.slider input {
   min-height: 0;
   width: 100%;
   background: var(--panel);
-  border: 1px solid var(--line);
+  /* Drawn inside, not round: the box a pointer is measured in is the
+     one drawn on, to the pixel. */
+  outline: 1px solid var(--line);
+  outline-offset: -1px;
   border-radius: 6px;
   touch-action: none;
   cursor: grab;
@@ -261,7 +270,10 @@ label.slider input {
   height: 130px;
   width: 100%;
   background: var(--panel);
-  border: 1px solid var(--line);
+  /* Drawn inside, not round: the box a pointer is measured in is the
+     one drawn on, to the pixel. */
+  outline: 1px solid var(--line);
+  outline-offset: -1px;
   border-radius: 6px;
   touch-action: none;
 }

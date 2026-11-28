@@ -25,4 +25,19 @@
   lit from the eye with real depth, and the control net and what is being
   explained drawn over them. The surface view turns, pans and zooms with
   Babylon's own camera.
+- **The playground tested in a browser.** Playwright drives both pages
+  in Chromium: points dragged land under the pointer, lines and surfaces
+  are still drawn after a redraw, knot insertion and degree elevation leave
+  the shape where it was, a refused knot says so, and distances match the
+  exact ones. Part of `check.sh`.
+- **No more flicker when something moves.** A redraw is built hidden and
+  takes the place of the picture on screen only once every mesh in it is
+  ready to draw. Before, half the frames of a drag showed nothing at all.
+  Drags are faster too.
+- **Lines as thick as asked on a first visit to Surfaces.** They were made
+  for the size the view had hidden — 300 by 150 — and came out a third as
+  thick until the next redraw. Lines also follow the view when it is
+  resized.
+- **A view's border drawn inside it**, so the box a pointer is measured in
+  is the one drawn on: a point dragged on a surface landed a pixel off.
 - **Surfaces, edited:** `Surface::with_point`, `with_weight`, `with_knots`.

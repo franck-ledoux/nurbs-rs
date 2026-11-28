@@ -494,7 +494,11 @@ fit();
   distance: () => (second ? Array.from(curve.distanceTo(second)) : null),
   /** Where control point `i` is on the canvas, in CSS pixels. */
   screen: (i: number) => toScreen(pts(curve.points())[i]),
+  /** Where the curve is at share `s` of its domain, in CSS pixels. */
+  onCurve: (s: number) => toScreen(pts(curve.eval(param(curve, s)))[0]),
   scene: () => sketch.scene,
+  /** Whether the last redraw is on screen yet. */
+  settled: () => sketch.settled,
 };
 
 return { draw, fit };

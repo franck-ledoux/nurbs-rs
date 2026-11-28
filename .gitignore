@@ -2,3 +2,5 @@
 node_modules/
 /playground/dist
 /playground/src/pkg
+/playground/test-results
+/playground/playwright-report

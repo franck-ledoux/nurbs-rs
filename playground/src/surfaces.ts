@@ -456,6 +456,16 @@ export function startSurfaces() {
     /** Where control point `(i, j)` is on the canvas, in CSS pixels. */
     screen: (i: number, j: number) => sketch.project(triples(surf.points())[i * surf.counts()[1] + j]),
     points: () => Array.from(surf.points()),
+    /** Where the surface is at shares `s`, `t` of its domain, in CSS pixels. */
+    onSurface: (s: number, t: number) => {
+      const [a, b, c, d] = surf.domain();
+      const p = surf.eval(a + (b - a) * s, c + (d - c) * t);
+      return sketch.project([p[0], p[1], p[2]]);
+    },
+    camera: () => ({ alpha: camera.alpha, beta: camera.beta, radius: camera.radius }),
+    scene: () => sketch.scene,
+    /** Whether the last redraw is on screen yet. */
+    settled: () => sketch.settled,
     distance: () =>
       second === null
         ? null

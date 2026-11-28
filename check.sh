@@ -4,7 +4,8 @@
 #
 # The page's tools come from `playground/node_modules` (`npm install` there
 # once), and wasm-pack from the PATH (`cargo install wasm-pack`, or npm).
-# WASM_PACK, TSC and VITE override where each is found.
+# Playwright's Chromium once too (`npx playwright install chromium` there).
+# WASM_PACK, TSC, VITE and PLAYWRIGHT override where each is found.
 set -euo pipefail
 cd "$(dirname "$0")"
 export PATH="$HOME/.cargo/bin:$PATH"
@@ -12,7 +13,8 @@ bin="$PWD/playground/node_modules/.bin"
 WASM_PACK=${WASM_PACK:-$(command -v wasm-pack || echo wasm-pack)}
 TSC=${TSC:-$bin/tsc}
 VITE=${VITE:-$bin/vite}
-for tool in "$WASM_PACK" "$TSC" "$VITE"; do
+PLAYWRIGHT=${PLAYWRIGHT:-$bin/playwright}
+for tool in "$WASM_PACK" "$TSC" "$VITE" "$PLAYWRIGHT"; do
   [ -x "$tool" ] || { echo "$tool is missing: run \`npm install\` in playground/" >&2; exit 1; }
 done
 
@@ -32,3 +34,8 @@ rustup target list --installed | grep -qx wasm32-unknown-unknown \
 echo "── the page ──────────────────────────────────────────────────"
 (cd playground && "$TSC" --noEmit -p .)
 (cd playground && "$VITE" build)
+
+echo "── the page, in a browser ────────────────────────────────────"
+# A preview left over on the port would be tested instead of this build.
+lsof -ti tcp:4174 | xargs kill 2>/dev/null || true
+(cd playground && "$PLAYWRIGHT" test)

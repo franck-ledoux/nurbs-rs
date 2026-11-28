@@ -72,13 +72,32 @@ export interface LineStyle {
   onTop?: boolean;
 }
 
+interface Batch {
+  meshes: AbstractMesh[];
+  /** Its points, each kept a fixed number of pixels across. */
+  dots: { mesh: Mesh; radius: number }[];
+}
+
+/** Each mesh with its material and the colours texture it was given. */
+function dispose(batch: Batch) {
+  for (const m of batch.meshes) m.dispose(false, true);
+}
+
 export class Sketch {
   readonly engine: Engine;
   readonly scene: Scene;
   readonly camera: TargetCamera;
-  private built: AbstractMesh[] = [];
-  /** The points, each kept a fixed number of pixels across. */
-  private dots: { mesh: Mesh; radius: number }[] = [];
+  /**
+   * What has been drawn, oldest first: the picture on screen, then those
+   * built since, hidden until every mesh in them is ready to draw.
+   *
+   * A redraw builds new meshes with new materials, and a material is not
+   * ready the frame it is made: shown at once, a picture would be missing
+   * whatever was not, and a drag — a redraw at every move — flickered,
+   * half its frames blank. So the last whole picture stays up until the
+   * newest one is whole, and then they change places in one frame.
+   */
+  private batches: Batch[] = [{ meshes: [], dots: [] }];
 
   constructor(
     readonly canvas: HTMLCanvasElement,
@@ -114,12 +133,24 @@ export class Sketch {
         sun.direction = camera.getForwardRay().direction;
       });
     }
-    this.scene.onBeforeRenderObservable.add(() => this.keepDotsSized());
+    this.scene.onBeforeRenderObservable.add(() => {
+      this.swap();
+      this.keepDotsSized();
+    });
     this.engine.runRenderLoop(() => {
       // Only the view being shown: a hidden canvas has no size.
       if (canvas.offsetParent !== null) this.scene.render();
     });
-    new ResizeObserver(() => this.engine.resize()).observe(canvas);
+    new ResizeObserver(() => {
+      this.engine.resize();
+      // A line's width is in pixels of the resolution it was made for.
+      const resolution = this.width(1).resolution;
+      for (const batch of this.batches) {
+        for (const m of batch.meshes) {
+          if (m.name === "line") (m.material as GreasedLineSimpleMaterial).resolution = resolution;
+        }
+      }
+    }).observe(canvas);
   }
 
   /** The canvas's size in CSS pixels. */
@@ -155,17 +186,51 @@ export class Sketch {
   }
 
   private keepDotsSized() {
-    for (const { mesh, radius } of this.dots) {
-      mesh.scaling.setAll(2 * radius * this.pixel(mesh.position));
+    for (const batch of this.batches) {
+      for (const { mesh, radius } of batch.dots) mesh.scaling.setAll(2 * radius * this.pixel(mesh.position));
     }
   }
 
-  /** Throw away everything drawn, to draw it again. */
+  /** The batch being built. */
+  private get open(): Batch {
+    return this.batches[this.batches.length - 1];
+  }
+
+  private add(mesh: AbstractMesh) {
+    mesh.isVisible = false;
+    this.open.meshes.push(mesh);
+  }
+
+  /** Before a frame: the newest picture whose meshes are all ready, if it
+   *  is not the one on screen, takes its place, and the older go. */
+  private swap() {
+    for (let k = this.batches.length - 1; k > 0; k--) {
+      const batch = this.batches[k];
+      if (!batch.meshes.every((m) => m.isReady(true))) continue;
+      for (const m of batch.meshes) m.isVisible = true;
+      for (const old of this.batches.splice(0, k)) dispose(old);
+      return;
+    }
+  }
+
+  /** Whether what was last drawn is what is on screen — or there is no
+   *  screen: a view hidden is not drawn, and waits for nothing. */
+  get settled(): boolean {
+    return this.batches.length === 1 || this.canvas.offsetParent === null;
+  }
+
+  /** Start drawing everything again. What is on screen stays there until
+   *  the new picture is ready to take its place. */
   clear() {
-    // Each with its material and the colours texture it was given.
-    for (const m of this.built) m.dispose(false, true);
-    this.built = [];
-    this.dots = [];
+    // Measured now, not when the observer next says so: a view drawn the
+    // moment it is first shown still has the size it had hidden — 300 by
+    // 150, a canvas's default — and its lines would be made a third as
+    // thick as asked.
+    this.engine.resize();
+    // Pictures built but never shown, when the next comes before they are
+    // ready, past a couple: none is ever going to be looked at.
+    while (this.batches.length > 3) dispose(this.batches.splice(1, 1)[0]);
+    this.batches.push({ meshes: [], dots: [] });
   }
 
   private width(px: number) {
@@ -211,7 +276,7 @@ export class Sketch {
     if (style.onTop) mesh.renderingGroupId = ON_TOP;
     else material.zOffset = -2;
     mesh.isPickable = false;
-    this.built.push(mesh);
+    this.add(mesh);
   }
 
   line(points: V3[], style: LineStyle) {
@@ -229,8 +294,8 @@ export class Sketch {
       s.material = m;
       s.renderingGroupId = group;
       s.isPickable = false;
-      this.built.push(s);
-      this.dots.push({ mesh: s, radius: r });
+      this.add(s);
+      this.open.dots.push({ mesh: s, radius: r });
     };
     if (ring) make(radius + 2, ring, RINGS);
     make(radius, fill, POINTS);
@@ -270,7 +335,7 @@ export class Sketch {
     material.twoSidedLighting = true;
     mesh.material = material;
     mesh.isPickable = false;
-    this.built.push(mesh);
+    this.add(mesh);
   }
 
   /** Where `p` is on the canvas, in CSS pixels, and how far in front. */

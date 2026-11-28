@@ -5,12 +5,14 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview --port 4174 --strictPort"
+    "preview": "vite preview --port 4174 --strictPort",
+    "test": "playwright test"
   },
   "dependencies": {
     "@babylonjs/core": "8.56.2"
   },
   "devDependencies": {
+    "@playwright/test": "1.63.0",
     "typescript": "5.9.3",
     "vite": "6.4.3"
   }
