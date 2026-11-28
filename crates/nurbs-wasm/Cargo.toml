@@ -1,0 +1,13 @@
+[package]
+name = "nurbs-wasm"
+description = "The nurbs crate behind wasm-bindgen, for the playground."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+nurbs = { path = "../nurbs" }
+wasm-bindgen = "0.2"

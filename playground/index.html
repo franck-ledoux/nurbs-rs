@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>NURBS playground</title>
+  </head>
+  <body>
+    <header>
+      <h1>NURBS playground</h1>
+      <label>Start from
+        <select id="preset" data-test="preset">
+          <option value="bspline">a cubic B-spline</option>
+          <option value="bezier">a cubic Bézier curve</option>
+          <option value="conic">a conic: one weight</option>
+          <option value="circle">an exact circle</option>
+          <option value="knots">repeated knots</option>
+        </select>
+      </label>
+      <span class="hint">Drag the points · double-click to add one · drag the knots under the basis · wheel to zoom</span>
+    </header>
+    <main>
+      <section class="views">
+        <canvas id="view" data-test="view"></canvas>
+        <div class="basis-head">
+          <span>Basis functions <i id="basis-kind">N<sub>i,p</sub>(u)</i></span>
+          <label class="check"><input type="checkbox" id="rational" /> rational, weights included</label>
+        </div>
+        <canvas id="basis" data-test="basis"></canvas>
+      </section>
+      <aside>
+        <section>
+          <h2>The curve</h2>
+          <dl class="facts" id="facts"></dl>
+          <div class="knot-vector" id="knot-vector" data-test="knots"></div>
+          <div class="buttons">
+            <button id="insert" data-test="insert">Insert a knot at t</button>
+            <button id="elevate" data-test="elevate">Elevate the degree</button>
+            <button id="remove" data-test="remove">Remove the last point</button>
+          </div>
+        </section>
+        <section>
+          <h2>The parameter</h2>
+          <label class="slider">t <input type="range" id="t" min="0" max="1" step="0.001" value="0.4" data-test="t" /> <b id="t-value"></b></label>
+          <label class="check"><input type="checkbox" id="show-deboor" checked /> the de Boor construction</label>
+          <label class="check"><input type="checkbox" id="show-tangent" /> tangent and osculating circle</label>
+        </section>
+        <section id="selected" data-test="selected">
+          <h2>Control point</h2>
+          <p class="hint">Click a control point to weigh it.</p>
+        </section>
+        <section>
+          <h2>Show</h2>
+          <label class="check"><input type="checkbox" id="show-polygon" checked /> the control polygon</label>
+          <label class="check"><input type="checkbox" id="show-knots" checked /> the knots, on the curve</label>
+          <label class="check"><input type="checkbox" id="show-comb" /> the curvature comb</label>
+          <label class="slider">comb <input type="range" id="comb" min="0.02" max="1.5" step="0.01" value="0.3" /></label>
+        </section>
+        <section>
+          <h2>Distance</h2>
+          <label class="check"><input type="checkbox" id="second" data-test="second" /> compare with a second curve</label>
+          <dl class="facts" id="distance" data-test="distance"></dl>
+        </section>
+        <p class="error" id="error" data-test="error"></p>
+      </aside>
+    </main>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

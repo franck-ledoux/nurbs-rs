@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# Everything, in the order that fails fastest: the library's formatting,
+# lint and tests, then the module the page loads, then the page.
+#
+# The page's tools come from `playground/node_modules` (`npm install` there
+# once). WASM_PACK, TSC and VITE override where each is found.
+set -euo pipefail
+cd "$(dirname "$0")"
+export PATH="$HOME/.cargo/bin:$PATH"
+bin="$PWD/playground/node_modules/.bin"
+WASM_PACK=${WASM_PACK:-$bin/wasm-pack}
+TSC=${TSC:-$bin/tsc}
+VITE=${VITE:-$bin/vite}
+for tool in "$WASM_PACK" "$TSC" "$VITE"; do
+  [ -x "$tool" ] || { echo "$tool is missing: run \`npm install\` in playground/" >&2; exit 1; }
+done
+
+echo "── format and lint ───────────────────────────────────────────"
+cargo fmt --all --check
+cargo clippy --workspace --all-targets -- -D warnings
+
+echo "── the library ───────────────────────────────────────────────"
+cargo test --workspace
+
+echo "── the module the page loads ─────────────────────────────────"
+rustup target list --installed | grep -qx wasm32-unknown-unknown \
+  || rustup target add wasm32-unknown-unknown
+"$WASM_PACK" build crates/nurbs-wasm --target web \
+  --out-dir ../../playground/src/pkg --out-name nurbs
+
+echo "── the page ──────────────────────────────────────────────────"
+(cd playground && "$TSC" --noEmit -p .)
+(cd playground && "$VITE" build)
