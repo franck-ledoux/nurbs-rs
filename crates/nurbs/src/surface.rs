@@ -90,6 +90,44 @@ impl Surface {
         &self.weights
     }
 
+    /// The same surface with control point `(i, j)` moved.
+    pub fn with_point(&self, i: usize, j: usize, at: V3) -> Result<Surface, NurbsError> {
+        let mut points = self.points.clone();
+        *points
+            .get_mut(i)
+            .and_then(|r| r.get_mut(j))
+            .ok_or(NurbsError::Point(i))? = at;
+        Surface::new(
+            self.degree,
+            self.knots.clone(),
+            points,
+            self.weights.clone(),
+        )
+    }
+
+    /// The same surface with weight `(i, j)` changed.
+    pub fn with_weight(&self, i: usize, j: usize, w: f64) -> Result<Surface, NurbsError> {
+        let mut weights = self.weights.clone();
+        *weights
+            .get_mut(i)
+            .and_then(|r| r.get_mut(j))
+            .ok_or(NurbsError::Weight(i))? = w;
+        Surface::new(
+            self.degree,
+            self.knots.clone(),
+            self.points.clone(),
+            weights,
+        )
+    }
+
+    /// The same surface with other knots along `u` (`direction` 0) or `v`
+    /// (1), as many as before.
+    pub fn with_knots(&self, direction: usize, knots: Vec<f64>) -> Result<Surface, NurbsError> {
+        let mut all = self.knots.clone();
+        all[direction.min(1)] = knots;
+        Surface::new(self.degree, all, self.points.clone(), self.weights.clone())
+    }
+
     fn counts(&self) -> [usize; 2] {
         [self.points.len(), self.points[0].len()]
     }

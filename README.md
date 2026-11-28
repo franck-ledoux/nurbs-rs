@@ -7,10 +7,13 @@ NURBS curves and surfaces in Rust, and a page to learn them on.
   quadrics, projection of a point, and distances between curves and
   surfaces. No dependencies.
 - **`nurbs-wasm`** — the library for a browser.
-- **`playground`** — a teaching page: drag a curve's control points, weigh
-  them, drag its knots, insert a knot, elevate the degree, and watch the
-  basis functions, the de Boor construction, the curvature and the distance
-  to another curve follow.
+- **`playground`** — a teaching page, for curves and for surfaces. Drag the
+  control points, weigh them, drag the knots, insert a knot, elevate the
+  degree, and watch the basis functions, the de Boor construction, the
+  curvature and the distance to another shape follow. A surface is turned
+  round in 3D, with its control net, the curves at its knots, the frame at
+  a point and the two curve evaluations a point of it is. Drawn with
+  Babylon.js, as gecko-rs is.
 
 It is the geometry under [gecko-rs](https://github.com/franck-ledoux/gecko-rs),
 which uses it for curved blocks and CAD geometry, and it stands on its own.
@@ -41,7 +44,8 @@ of a surface is found the same way as one inside.
 
 ```bash
 cargo test --workspace          # the library
-cd playground && npm install    # once: the page's tools
+cd playground && npm install    # once: Babylon.js, Vite, TypeScript
+cargo install wasm-pack         # once, if it is not on the PATH
 cd .. && ./check.sh             # everything, and the page into playground/dist
 cd playground && npx vite       # the page, live
 ```

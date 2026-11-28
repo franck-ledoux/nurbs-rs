@@ -129,3 +129,21 @@ fn an_extrusion_and_a_bilinear_patch_are_what_they_say() {
     let p = b.eval(0.5, 0.5);
     assert!((p[0] - 1.0).abs() < 1e-15 && (p[1] - 0.5).abs() < 1e-15);
 }
+
+#[test]
+fn a_surface_is_edited_one_point_weight_or_knot_vector_at_a_time() {
+    let t = torus([0.0; 3], [0.0, 0.0, 1.0], 3.0, 1.0).unwrap();
+    let moved = t.with_point(2, 3, [9.0, 9.0, 9.0]).unwrap();
+    assert_eq!(moved.points()[2][3], [9.0, 9.0, 9.0]);
+    assert_eq!(moved.points()[1][3], t.points()[1][3]);
+    let heavy = t.with_weight(2, 3, 5.0).unwrap();
+    assert_eq!(heavy.weights()[2][3], 5.0);
+    assert!(t.with_weight(2, 3, 0.0).is_err());
+    let mut v: Vec<f64> = t.knots()[1].to_vec();
+    v[3] = 0.3;
+    v[4] = 0.3;
+    let shifted = t.with_knots(1, v.clone()).unwrap();
+    assert_eq!(shifted.knots()[1], v.as_slice());
+    assert_eq!(shifted.knots()[0], t.knots()[0]);
+    assert!(t.with_point(99, 0, [0.0; 3]).is_err());
+}

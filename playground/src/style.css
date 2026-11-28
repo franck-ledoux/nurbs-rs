@@ -9,6 +9,8 @@
   --second: #8a8a90;
   --accent: #d4431f;
   --deboor: #2a9d63;
+  --shade: #a9c2e6;
+  --shade2: #cfcfca;
   font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
   color-scheme: light dark;
 }
@@ -25,6 +27,8 @@
     --second: #8a8a94;
     --accent: #ff7a52;
     --deboor: #4cc98a;
+    --shade: #5f84bd;
+    --shade2: #77777e;
   }
 }
 
@@ -209,5 +213,69 @@ label.slider input {
   }
   #view {
     min-height: 320px;
+  }
+}
+
+.tabs {
+  display: flex;
+  gap: 2px;
+  background: var(--line);
+  border-radius: 6px;
+  padding: 2px;
+}
+
+.tabs button {
+  border: none;
+  background: transparent;
+  padding: 4px 12px;
+  text-align: center;
+}
+
+.tabs button[aria-selected="true"] {
+  background: var(--panel);
+  font-weight: 600;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+#s-view {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  touch-action: none;
+  cursor: grab;
+}
+
+.bases {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.basis-small {
+  height: 130px;
+  width: 100%;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  touch-action: none;
+}
+
+.buttons.two {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+
+@media (max-width: 760px) {
+  #s-view {
+    min-height: 320px;
+  }
+  .bases {
+    grid-template-columns: 1fr;
   }
 }
