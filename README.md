@@ -1,11 +1,12 @@
 # nurbs-rs
 
-NURBS curves and surfaces in Rust, and a page to learn them on.
+NURBS curves, surfaces and volumes in Rust, and a page to learn them on.
 
 - **`nurbs`** — the library: evaluation and derivatives, knot insertion and
   splitting, degree elevation, curves made compatible, the exact conics and
-  quadrics, projection of a point, and distances between curves and
-  surfaces. No dependencies.
+  quadrics, projection of a point, distances between curves and surfaces,
+  least-squares fits, Coons patches and transfinite volumes. No
+  dependencies.
 - **`nurbs-wasm`** — the library for a browser.
 - **`playground`** — a teaching page, for curves and for surfaces. Drag the
   control points, weigh them, drag the knots, insert a knot, elevate the
@@ -29,8 +30,10 @@ deterministic too.
 
 | | |
 | --- | --- |
-| `Curve` | rational B-spline curve: `eval`, `derivatives`, `tangent`, `curvature`, `de_boor`, `basis_at`, `insert_knot`, `split`, `elevate`, `compatible`, `reversed`, `project` |
-| `Surface` | rational tensor-product surface: `eval`, `derivatives`, `normal`, `iso_u` / `iso_v`, `insert_knot_u` / `_v`, `elevate_u` / `_v`, `project` |
+| `Curve` | rational B-spline curve: `eval`, `derivatives`, `tangent`, `curvature`, `de_boor`, `basis_at`, `insert_knot`, `split`, `elevate`, `compatible`, `refined_to`, `with_unit_end_weights`, `reversed`, `project`, `fit` |
+| `Surface` | rational tensor-product surface: `eval`, `derivatives`, `normal`, `iso_u` / `iso_v`, `insert_knot_u` / `_v`, `elevate_u` / `_v`, `project`, `coons`, `refit_interior` |
+| `Volume` | rational trivariate volume: `eval`, `derivatives`, `jacobian`, `face`, `insert_knot`, `elevate`, `refined_to`, `tfi` |
+| `merged_knots` | the coarsest knot vector several refine to |
 | `shapes` | `line`, `bezier`, `arc`, `circle`, `bilinear`, `extrude`, `revolve`, `cylinder`, `cone`, `sphere`, `torus` — the round ones exact |
 | `distance` | `curve_curve`, `curve_surface`, `surface_surface`: the nearest points and how far apart; `hausdorff`, sampled |
 
@@ -39,6 +42,14 @@ spline space, found by interpolating at that space's Greville abscissae.
 The distances share one search — seeds from a fixed sampling, then a
 damped, bounded Gauss–Newton — so a minimum on an end of a curve or an edge
 of a surface is found the same way as one inside.
+
+A Coons patch of rational curves, and the transfinite volume of rational
+surfaces, are built in homogeneous coordinates — the weighted points blended,
+each boundary first given unit end weights so neighbours meet at the same
+weighted corner — and on control points, by the Greville abscissae, since a
+B-spline space reproduces linear functions with those as coefficients: they
+are exact, not fitted. A patch of two arcs and two radii is the annulus
+between them, a volume of a thick cylinder's faces the thick cylinder.
 
 ## Building
 

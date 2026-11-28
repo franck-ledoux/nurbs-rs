@@ -498,6 +498,108 @@ impl Curve {
         }
     }
 
+    /// The same curve on [0, 1] with a weight of one at each end.
+    ///
+    /// What lets rational curves meet as a Coons patch needs them to: in
+    /// homogeneous coordinates a corner is a weighted point, and two curves
+    /// ending at one corner have to end at the same weighted point, not
+    /// only the same point. Every weight scaled alike changes nothing; one
+    /// end's against the other's takes a reparametrization —
+    /// `u = s / (c + (1 − c) s)`, a rational linear one, which moves the
+    /// curve's parameter along it and not its shape.
+    ///
+    /// Done exactly, the way [`elevate`](Self::elevate) is: the curve so
+    /// reparametrized, multiplied through by its denominator, is a spline of
+    /// the same degree on the knots mapped across, and is found by
+    /// interpolating it at that space's Greville abscissae.
+    pub fn with_unit_end_weights(&self) -> Result<Curve, NurbsError> {
+        if !self.is_clamped() {
+            return Err(NurbsError::NotClamped);
+        }
+        let c0 = self.normalized();
+        let p = c0.degree;
+        let (w0, wn) = (c0.weights[0], c0.weights[c0.weights.len() - 1]);
+        // `c` such that c^p · w0 = wn: the start's weight becomes the end's.
+        let c = root(wn / w0, p);
+        let curve = if c == 1.0 {
+            c0
+        } else {
+            // u = φ(s) = s / D(s), D(s) = c + (1 − c) s; and s = c u / (1 − u + c u).
+            let knots: Vec<f64> = c0
+                .knots
+                .iter()
+                .map(|u| {
+                    if *u <= 0.0 {
+                        0.0
+                    } else if *u >= 1.0 {
+                        1.0
+                    } else {
+                        c * u / (1.0 - u + c * u)
+                    }
+                })
+                .collect();
+            let pw = c0.weighted();
+            let at = |s: f64| -> V4 {
+                let d = c + (1.0 - c) * s;
+                let u = (s / d).clamp(0.0, 1.0);
+                let span = find_span(c0.n(), p, u, &c0.knots);
+                let n = basis_funs(span, u, p, &c0.knots);
+                let mut sum = [0.0; 4];
+                for (j, nj) in n.iter().enumerate() {
+                    for k in 0..4 {
+                        sum[k] += nj * pw[span - p + j][k];
+                    }
+                }
+                let mut dp = 1.0;
+                for _ in 0..p {
+                    dp *= d;
+                }
+                sum.map(|x| x * dp)
+            };
+            let count = c0.points.len();
+            let q_points = interpolate(p, &knots, count, at)?;
+            from_weighted(p, knots, &q_points)?
+        };
+        // And every weight by one figure, so that the ends are one.
+        let end = curve.weights[curve.weights.len() - 1];
+        let mut out = curve.clone();
+        for w in out.weights.iter_mut() {
+            *w /= end;
+        }
+        // What rounding leaves of the two ends' agreement, made exact.
+        let n = out.weights.len();
+        out.weights[0] = 1.0;
+        out.weights[n - 1] = 1.0;
+        Ok(out)
+    }
+
+    /// The same curve on a finer knot vector: `knots` has every knot this
+    /// curve has, at least as many times, and others besides — inserted one
+    /// by one. Both on [0, 1].
+    pub fn refined_to(&self, knots: &[f64]) -> Result<Curve, NurbsError> {
+        let mut out = self.normalized();
+        let p = out.degree;
+        if knots.len() < p + 2 {
+            return Err(NurbsError::Incompatible(
+                "a curve and the knots it is refined to",
+            ));
+        }
+        let mut wanted: Vec<f64> = knots[p + 1..knots.len() - p - 1].to_vec();
+        wanted.dedup();
+        for k in wanted {
+            let target = knots.iter().filter(|x| **x == k).count();
+            while out.multiplicity(k) < target {
+                out = out.insert_knot(k)?;
+            }
+        }
+        if out.knots != knots {
+            return Err(NurbsError::Incompatible(
+                "a curve and the knots it is refined to",
+            ));
+        }
+        Ok(out)
+    }
+
     /// Points along the curve at `count` evenly spaced parameters, ends
     /// included.
     pub fn sample(&self, count: usize) -> Vec<V3> {
@@ -513,6 +615,60 @@ impl Curve {
     pub fn greville(&self) -> Vec<f64> {
         greville(self.degree, &self.knots, self.points.len())
     }
+}
+
+/// The `p`-th root of `x > 0`, by Newton's method: only the four
+/// operations, so the same bits on every platform, which `powf` does not
+/// promise.
+pub(crate) fn root(x: f64, p: usize) -> f64 {
+    if p <= 1 || x == 1.0 {
+        return x;
+    }
+    let pf = p as f64;
+    let mut y = if x > 1.0 { 1.0 + (x - 1.0) / pf } else { 1.0 };
+    for _ in 0..200 {
+        let mut yp = 1.0;
+        for _ in 0..p - 1 {
+            yp *= y;
+        }
+        let next = ((pf - 1.0) * y + x / yp) / pf;
+        if next == y {
+            break;
+        }
+        y = next;
+    }
+    y
+}
+
+/// The knots of several clamped knot vectors on [0, 1] together: every
+/// distinct knot, as many times as the most any of them has it — the
+/// coarsest vector each of them refines to. Knots within `tolerance` of one
+/// already taken are that one.
+pub fn merged_knots(degree: usize, lists: &[&[f64]], tolerance: f64) -> Vec<f64> {
+    let mut seen: Vec<(f64, usize)> = Vec::new();
+    for list in lists {
+        let mut i = degree + 1;
+        let end = list.len().saturating_sub(degree + 1);
+        while i < end {
+            let k = list[i];
+            let mut m = 0;
+            while i < end && list[i] == k {
+                m += 1;
+                i += 1;
+            }
+            match seen.iter_mut().find(|(x, _)| (*x - k).abs() <= tolerance) {
+                Some(entry) => entry.1 = entry.1.max(m),
+                None => seen.push((k, m)),
+            }
+        }
+    }
+    seen.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut out = vec![0.0; degree + 1];
+    for (k, m) in seen {
+        out.extend(std::iter::repeat_n(k, m));
+    }
+    out.extend(std::iter::repeat_n(1.0, degree + 1));
+    out
 }
 
 /// A curve from weighted points.

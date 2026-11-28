@@ -1,9 +1,10 @@
 //! # nurbs
 //!
-//! Non-uniform rational B-spline curves and surfaces: evaluation and
-//! derivatives, knot insertion and splitting, degree elevation, the exact
-//! conics and quadrics, projection of a point, and distances between
-//! curves and surfaces.
+//! Non-uniform rational B-spline curves, surfaces and volumes: evaluation
+//! and derivatives, knot insertion and splitting, degree elevation, the
+//! exact conics and quadrics, projection of a point, distances between
+//! curves and surfaces, least-squares fits, and the Coons patch of four
+//! curves and the transfinite volume of six surfaces.
 //!
 //! ## The same bits everywhere
 //!
@@ -19,7 +20,12 @@
 //!
 //! - [`basis`] — the B-spline basis functions and their derivatives.
 //! - [`Curve`] — a rational curve in space; a plane curve is one with z = 0.
-//! - [`Surface`] — a rational tensor-product surface.
+//! - [`Surface`] — a rational tensor-product surface; [`Surface::coons`],
+//!   the patch of four boundary curves.
+//! - [`Volume`] — a rational trivariate volume; [`Volume::tfi`], the
+//!   volume of six boundary surfaces.
+//! - [`Curve::fit`] and [`Surface::refit_interior`] — least squares, on
+//!   knots given.
 //! - [`shapes`] — lines, Bézier curves, circular arcs and circles, and the
 //!   surfaces made by extruding and revolving: cylinders, cones, spheres,
 //!   tori — all exact.
@@ -34,16 +40,20 @@
 #![allow(clippy::needless_range_loop)]
 
 pub mod basis;
+mod construct;
 mod curve;
 pub mod distance;
+mod fit;
 mod linalg;
 pub mod shapes;
 mod surface;
 mod vector;
+mod volume;
 
-pub use curve::Curve;
+pub use curve::{merged_knots, Curve};
 pub use distance::{Closest, Shape};
 pub use surface::Surface;
+pub use volume::Volume;
 
 use std::fmt;
 
@@ -78,6 +88,11 @@ pub enum NurbsError {
     },
     /// A linear system with no solution, which an operation needed.
     Singular,
+    /// Boundaries that have to meet — the corners of a Coons patch, the
+    /// edges of a volume's faces — and do not, by this much.
+    Apart { what: &'static str, gap: f64 },
+    /// Shapes that have to share a degree and knots, and do not.
+    Incompatible(&'static str),
 }
 
 impl fmt::Display for NurbsError {
@@ -113,6 +128,12 @@ impl fmt::Display for NurbsError {
                  {degree} comes apart past {degree}"
             ),
             NurbsError::Singular => write!(f, "a linear system had no solution"),
+            NurbsError::Apart { what, gap } => {
+                write!(f, "{what} have to meet, and are {gap:e} apart")
+            }
+            NurbsError::Incompatible(what) => {
+                write!(f, "{what} have to share their degree and knots, and do not")
+            }
         }
     }
 }

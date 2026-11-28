@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.2.0
+
+What curved blocks are built from: NURBS all the way, rational, exact.
+
+- **`Volume`**, a rational trivariate B-spline: evaluation, the three
+  partial derivatives and the Jacobian, a boundary face as a `Surface`,
+  knot insertion, degree elevation and refinement along each direction.
+- **`Surface::coons`**, the Coons patch of four rational curves, and
+  **`Volume::tfi`**, the transfinite volume of six rational surfaces: built
+  in homogeneous coordinates and on control points, so exact. A patch of
+  two arcs and two radii is the annulus between them; the volume of a
+  thick cylinder's six faces is the thick cylinder.
+- **`Curve::with_unit_end_weights`**: the same curve, reparametrized, with a
+  weight of one at each end — what lets rational curves meet as weighted
+  points at the corners of a patch.
+- **`merged_knots`** and **`Curve::refined_to`**: the coarsest knot vector
+  several curves refine to, and a curve on it.
+- **`Curve::fit`**, a least-squares curve on given knots, its ends exact
+  and, if asked, its end tangents; **`Surface::refit_interior`**, a
+  surface's interior control points fitted to points, its boundary and
+  weights kept.
+
 ## 0.1.3
 
 Projections 3.7 times faster from a sampling, 6.5 times from a seed, to
