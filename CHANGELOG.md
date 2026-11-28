@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.0
 
 - **The library.** Rational B-spline curves and surfaces: evaluation and
   derivatives, knot insertion, splitting, exact degree elevation, curves

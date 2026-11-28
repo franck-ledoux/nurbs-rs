@@ -36,6 +36,9 @@ echo "── the page ───────────────────�
 (cd playground && "$VITE" build)
 
 echo "── the page, in a browser ────────────────────────────────────"
-# A preview left over on the port would be tested instead of this build.
-lsof -ti tcp:4174 | xargs kill 2>/dev/null || true
-(cd playground && "$PLAYWRIGHT" test)
+# On NURBS_PORT, 4174 if unset. A preview left over on it would be tested
+# instead of this build: stopped first — so to keep one's own preview
+# running, give the check another port.
+port=${NURBS_PORT:-4174}
+lsof -ti tcp:"$port" | xargs kill 2>/dev/null || true
+(cd playground && NURBS_PORT=$port "$PLAYWRIGHT" test)

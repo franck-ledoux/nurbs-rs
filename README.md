@@ -57,6 +57,9 @@ Then, from the top of the repository:
 ./check.sh    # formatting, lint, the library's tests, the module, the page, and the page in a browser
 ```
 
+It tests the page on port 4174, stopping whatever is there; `NURBS_PORT=4176
+./check.sh` leaves a preview of your own running.
+
 To use the page yourself, the module built first (`check.sh` does it, or
 the `wasm-pack build` line in it):
 
