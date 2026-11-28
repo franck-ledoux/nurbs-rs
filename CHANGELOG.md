@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.1.1
+
+Projections exact to 1e-11, where they were off by up to a few 1e-10, or
+by 2e-3 near the apex of a cone. What gecko-rs's exact geometry found.
+
+- **Newton, not Gauss–Newton.** The nearest-point search uses the true
+  Hessian of the squared distance, the shapes' second derivatives included.
+  A point farther off a curved shape than its radius overshot at every
+  step, and crept.
+- **"No farther" up to the rounding.** The last steps are kept when they
+  flatten the gradient without moving the squared distance by more than its
+  own rounding — far more than an epsilon of it for a point just off a
+  shape.
+- **One seed per point of space.** The apex of a cone, a pole of a sphere,
+  is a whole row of samples: eight seeds there were one seed, from which the
+  angle round the axis could not be found.
+
 ## 0.1.0
 
 - **The library.** Rational B-spline curves and surfaces: evaluation and

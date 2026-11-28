@@ -4,7 +4,7 @@
 #![allow(clippy::needless_range_loop)]
 
 use nurbs::distance::{curve_curve, curve_surface, hausdorff, surface_surface};
-use nurbs::shapes::{bilinear, circle, cylinder, line, sphere};
+use nurbs::shapes::{bilinear, circle, cone, cylinder, line, sphere};
 use nurbs::Shape;
 
 const X: [f64; 3] = [1.0, 0.0, 0.0];
@@ -25,6 +25,77 @@ fn a_point_projects_onto_a_circle_and_a_sphere() {
     let (_, q, d) = s.project([0.0, 3.0, 4.0]);
     assert!(near(d, 4.0, 1e-12), "{d}");
     assert!(near(q[1], 0.6, 1e-9) && near(q[2], 0.8, 1e-9), "{q:?}");
+}
+
+/// Points spread through a box, the same ones every run.
+fn scattered(n: usize, lo: [f64; 3], hi: [f64; 3]) -> Vec<[f64; 3]> {
+    let mut state: u64 = 0x2545_f491_4f6c_dd1d;
+    let mut next = || {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        (state >> 11) as f64 / (1u64 << 53) as f64
+    };
+    (0..n)
+        .map(|_| [0, 1, 2].map(|k| lo[k] + (hi[k] - lo[k]) * next()))
+        .collect()
+}
+
+fn apart(a: [f64; 3], b: [f64; 3]) -> f64 {
+    ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt()
+}
+
+/// A point far off a curved surface — farther than its radius — lands
+/// exactly: with the true Hessian, not Gauss–Newton, which overshoots at
+/// every step there and creeps.
+#[test]
+fn a_point_far_off_a_cylinder_lands_on_it_exactly() {
+    let s = cylinder([0.0; 3], Z, 1.0, 2.0).unwrap();
+    for p in scattered(200, [-3.0, -3.0, 0.0], [3.0, 3.0, 2.0]) {
+        let r = (p[0] * p[0] + p[1] * p[1]).sqrt();
+        if r < 0.05 {
+            continue;
+        }
+        let (_, q, _) = s.project(p);
+        let want = [p[0] / r, p[1] / r, p[2]];
+        assert!(apart(q, want) < 1e-11, "{p:?}: {q:?} should be {want:?}");
+    }
+}
+
+/// A point just off a sphere lands on it exactly: there, the rounding of
+/// the squared distance is far more than an epsilon of it, and the last
+/// step is "no farther" only up to that.
+#[test]
+fn a_point_just_off_a_sphere_lands_on_it_exactly() {
+    let s = sphere([0.0; 3], Z, 1.5).unwrap();
+    for p in scattered(100, [-3.0; 3], [3.0; 3]) {
+        let r = (p[0] * p[0] + p[1] * p[1] + p[2] * p[2]).sqrt();
+        if r < 0.05 {
+            continue;
+        }
+        let (_, q, _) = s.project(p);
+        let want = p.map(|x| 1.5 * x / r);
+        assert!(apart(q, want) < 1e-11, "{p:?}: {q:?} should be {want:?}");
+    }
+}
+
+/// A point near the apex of a cone lands beside it, not on it: the apex is
+/// a whole row of samples, and taken as one seed rather than eight.
+#[test]
+fn a_point_near_the_apex_of_a_cone_lands_beside_it() {
+    let s = cone([0.0; 3], Z, 1.0, 0.0, 2.0).unwrap();
+    for p in scattered(150, [-2.0, -2.0, -0.5], [2.0, 2.0, 3.0]) {
+        let r = (p[0] * p[0] + p[1] * p[1]).sqrt();
+        if r < 0.05 {
+            continue;
+        }
+        // In the half-plane through the axis: the segment (1, 0) to (0, 2).
+        let t = ((1.0 - r) + 2.0 * p[2]) / 5.0;
+        let t = t.clamp(0.0, 1.0);
+        let want = [p[0] / r * (1.0 - t), p[1] / r * (1.0 - t), 2.0 * t];
+        let (_, q, _) = s.project(p);
+        assert!(apart(q, want) < 1e-11, "{p:?}: {q:?} should be {want:?}");
+    }
 }
 
 #[test]

@@ -11,11 +11,13 @@
 //! 1. **Seeds.** Both shapes are sampled on a fixed grid of parameters, and
 //!    the closest pairs of samples — a handful, spread apart — are where
 //!    the search starts. Fixed, so the answer is the same every time.
-//! 2. **Gauss–Newton, damped and bounded.** The residual is the gap between
-//!    the two points, its Jacobian the shapes' first derivatives; each step
-//!    solves the normal equations with a Levenberg–Marquardt damping, is
-//!    clamped to the parameters' domain, and is kept only if it brings the
-//!    points closer. A parameter at the edge of its domain with the
+//! 2. **Newton, damped and bounded.** The squared distance is minimised
+//!    with its true Hessian — the shapes' first derivatives, and their
+//!    second ones against the gap: without them, Gauss–Newton, a point more
+//!    than a radius off a curved shape overshoots at every step, and creeps
+//!    to within 1e-10 instead of landing. Each step has a Levenberg–Marquardt
+//!    damping, is clamped to the parameters' domain, and is kept only if it
+//!    brings the points closer. A parameter at the edge of its domain with the
 //!    gradient pushing it out is held there, which is how a minimum on the
 //!    boundary — an end of a curve, an edge of a surface — is found.
 //!
@@ -94,6 +96,18 @@ impl Shape<'_> {
         }
     }
 
+    /// The second derivatives at `x`, `[i][j]` along parameters `i` and `j`.
+    fn second(&self, x: &[f64]) -> Vec<Vec<V3>> {
+        match self {
+            Shape::Point(_) => vec![],
+            Shape::Curve(c) => vec![vec![c.derivatives(x[0], 2)[2]]],
+            Shape::Surface(s) => {
+                let d = s.derivatives(x[0], x[1], 2);
+                vec![vec![d[2][0], d[1][1]], vec![d[1][1], d[0][2]]]
+            }
+        }
+    }
+
     /// Parameters on a fixed grid, `per` along each direction.
     fn grid(&self, per: usize) -> Vec<Vec<f64>> {
         let at = |(a, b): (f64, f64), i: usize| a + (b - a) * i as f64 / (per - 1) as f64;
@@ -150,9 +164,18 @@ pub fn closest(a: Shape<'_>, b: Shape<'_>) -> Closest {
         if seeds.len() == SEEDS {
             break;
         }
+        // And not the same two points of space under other parameters: the
+        // apex of a cone, the pole of a sphere, is a whole row of samples,
+        // and eight seeds there are one seed — where, besides, the
+        // parameter along the row says nothing.
+        let same = |p: V3, q: V3| {
+            let d = sub(p, q);
+            dot(d, d) <= 1e-24 * (1.0 + dot(p, p))
+        };
         let apart = seeds.iter().all(|(si, sj)| {
-            spread(&ga[*i], &ga[*si], &ba, a.seeding())
-                || spread(&gb[*j], &gb[*sj], &bb, b.seeding())
+            (spread(&ga[*i], &ga[*si], &ba, a.seeding())
+                || spread(&gb[*j], &gb[*sj], &bb, b.seeding()))
+                && !(same(pa[*i], pa[*si]) && same(pb[*j], pb[*sj]))
         });
         if apart {
             seeds.push((*i, *j));
@@ -224,17 +247,37 @@ fn refine(a: Shape<'_>, b: Shape<'_>, xa: Vec<f64>, xb: Vec<f64>) -> Closest {
         if free.is_empty() {
             break;
         }
+        // The Hessian of half the squared distance: JᵀJ, and the second
+        // derivatives against the gap — the first shape's, and the
+        // second's negated. Nothing across: each point moves on its own.
+        let (sa, sb) = (a.second(&x[..na]), b.second(&x[na..]));
+        let curvature = |i: usize, j: usize| -> f64 {
+            if i < na && j < na {
+                dot(sa[i][j], r)
+            } else if i >= na && j >= na {
+                -dot(sb[i - na][j - na], r)
+            } else {
+                0.0
+            }
+        };
         let h: Vec<Vec<f64>> = free
             .iter()
-            .map(|&i| free.iter().map(|&j| dot(jac[i], jac[j])).collect())
+            .map(|&i| {
+                free.iter()
+                    .map(|&j| dot(jac[i], jac[j]) + curvature(i, j))
+                    .collect()
+            })
             .collect();
-        let trace: f64 = (0..free.len()).map(|i| h[i][i]).sum::<f64>().max(1e-300);
+        // Damped against JᵀJ's diagonal, which is never negative: the full
+        // Hessian is, away from a minimum.
+        let scale: Vec<f64> = free.iter().map(|&i| dot(jac[i], jac[i])).collect();
+        let trace: f64 = scale.iter().sum::<f64>().max(1e-300);
         let mut accepted = false;
         let mut moved = 0.0f64;
         for _ in 0..30 {
             let mut damped = h.clone();
             for (i, row) in damped.iter_mut().enumerate() {
-                row[i] += lambda * (h[i][i] + 1e-12 * trace);
+                row[i] += lambda * (scale[i] + 1e-12 * trace);
             }
             let rhs: Vec<Vec<f64>> = free.iter().map(|&i| vec![-g[i]]).collect();
             let Some(step) = solve(damped, rhs) else {
@@ -246,12 +289,19 @@ fn refine(a: Shape<'_>, b: Shape<'_>, xa: Vec<f64>, xb: Vec<f64>) -> Closest {
                 let (lo, hi) = bounds[i];
                 trial[i] = (x[i] + s[0]).max(lo).min(hi);
             }
-            let (_, _, ft) = gap(&trial);
+            let (pt, qt, ft) = gap(&trial);
             // Closer; or, at the bottom of the valley where the squared
             // distance no longer changes in its last digits, no farther and
             // flatter. A squared distance alone pins its minimum down only
             // to the square root of the precision: about 1e-8.
-            let flatter = ft <= f * (1.0 + 4.0 * f64::EPSILON) && slope(&trial) < slope(&x);
+            //
+            // "No farther" up to the rounding of the squared distance
+            // itself: each point is good to an epsilon of its size, and the
+            // gap between them to that — far more than an epsilon of the
+            // gap when the two are close together.
+            let size = dot(pt, pt).max(dot(qt, qt)).sqrt();
+            let noise = 8.0 * f64::EPSILON * (f + size * f.sqrt());
+            let flatter = ft <= f + noise && slope(&trial) < slope(&x);
             if ft < f || flatter {
                 moved = trial
                     .iter()
