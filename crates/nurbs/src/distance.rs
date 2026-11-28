@@ -81,6 +81,46 @@ impl Shape<'_> {
         }
     }
 
+    /// The point at `x`, its derivative along each parameter, and — when
+    /// `order` is two — its second derivatives, `[i][j]` along `i` and `j`:
+    /// in arrays, evaluated once, with no allocation for the degrees most
+    /// shapes have. The same bits as [`at`](Self::at) and
+    /// [`second`](Self::second) give.
+    fn local(&self, x: &[f64], order: usize) -> (V3, [V3; 2], [[V3; 2]; 2]) {
+        let zero = [0.0; 3];
+        match self {
+            Shape::Point(p) => (*p, [zero; 2], [[zero; 2]; 2]),
+            Shape::Curve(c) if c.degree() <= crate::basis::MAX_DEGREE => {
+                let d = c.derivatives_fixed(x[0], order);
+                (d[0], [d[1], zero], [[d[2], zero], [zero; 2]])
+            }
+            Shape::Surface(s) if s.fixed() => {
+                let d = s.derivatives_fixed(x[0], x[1], order);
+                (
+                    d[0][0],
+                    [d[1][0], d[0][1]],
+                    [[d[2][0], d[1][1]], [d[1][1], d[0][2]]],
+                )
+            }
+            _ => {
+                let (p, first) = self.at(x);
+                let mut d1 = [zero; 2];
+                for (i, v) in first.into_iter().enumerate() {
+                    d1[i] = v;
+                }
+                let mut d2 = [[zero; 2]; 2];
+                if order >= 2 {
+                    for (i, row) in self.second(x).into_iter().enumerate() {
+                        for (j, v) in row.into_iter().enumerate() {
+                            d2[i][j] = v;
+                        }
+                    }
+                }
+                (p, d1, d2)
+            }
+        }
+    }
+
     /// The point at `x`, and its derivative along each parameter.
     fn at(&self, x: &[f64]) -> (V3, Vec<V3>) {
         match self {
@@ -197,18 +237,19 @@ fn refine(a: Shape<'_>, b: Shape<'_>, xa: Vec<f64>, xb: Vec<f64>) -> Closest {
     let bounds: Vec<(f64, f64)> = a.bounds().into_iter().chain(b.bounds()).collect();
     let k = na + nb;
     let mut x: Vec<f64> = xa.into_iter().chain(xb).collect();
+    // Each shape evaluated as far as needed and no further: the point
+    // alone for a trial step, its first derivatives for the slope, and
+    // both orders once per step for the Newton system.
     let gap = |x: &[f64]| -> (V3, V3, f64) {
-        let (p, _) = a.at(&x[..na]);
-        let (q, _) = b.at(&x[na..]);
+        let (p, _, _) = a.local(&x[..na], 0);
+        let (q, _, _) = b.local(&x[na..], 0);
         let d = sub(p, q);
         (p, q, dot(d, d))
     };
     // The gradient of the squared distance, held components left out: what
     // still says which way is closer once the squared distance itself has
     // stopped changing in its last digit.
-    let slope = |x: &[f64]| -> f64 {
-        let (p, da) = a.at(&x[..na]);
-        let (q, db) = b.at(&x[na..]);
+    let slope_of = |x: &[f64], p: V3, da: &[V3], q: V3, db: &[V3]| -> f64 {
         let r = sub(p, q);
         let mut sum = 0.0;
         for (i, c) in da.iter().chain(db.iter()).enumerate() {
@@ -221,20 +262,28 @@ fn refine(a: Shape<'_>, b: Shape<'_>, xa: Vec<f64>, xb: Vec<f64>) -> Closest {
         }
         sum
     };
+    let slope = |x: &[f64]| -> f64 {
+        let (p, da, _) = a.local(&x[..na], 1);
+        let (q, db, _) = b.local(&x[na..], 1);
+        slope_of(x, p, &da[..na], q, &db[..nb])
+    };
     let (_, _, mut f) = gap(&x);
     let mut lambda = 1e-3;
     for _ in 0..200 {
         if k == 0 || f == 0.0 {
             break;
         }
-        let (p, da) = a.at(&x[..na]);
-        let (q, db) = b.at(&x[na..]);
+        let (p, da, sa) = a.local(&x[..na], 2);
+        let (q, db, sb) = b.local(&x[na..], 2);
         let r = sub(p, q);
+        // The slope here, worked out when a step needs it and then kept.
+        let mut slope_here: Option<f64> = None;
         // The Jacobian of the gap: the first shape's derivatives, and the
         // second's negated.
-        let jac: Vec<V3> = da
-            .into_iter()
-            .chain(db.into_iter().map(|v| [-v[0], -v[1], -v[2]]))
+        let jac: Vec<V3> = da[..na]
+            .iter()
+            .copied()
+            .chain(db[..nb].iter().map(|v| [-v[0], -v[1], -v[2]]))
             .collect();
         let g: Vec<f64> = jac.iter().map(|c| dot(*c, r)).collect();
         // Held at a bound the gradient pushes it past.
@@ -250,7 +299,6 @@ fn refine(a: Shape<'_>, b: Shape<'_>, xa: Vec<f64>, xb: Vec<f64>) -> Closest {
         // The Hessian of half the squared distance: JᵀJ, and the second
         // derivatives against the gap — the first shape's, and the
         // second's negated. Nothing across: each point moves on its own.
-        let (sa, sb) = (a.second(&x[..na]), b.second(&x[na..]));
         let curvature = |i: usize, j: usize| -> f64 {
             if i < na && j < na {
                 dot(sa[i][j], r)
@@ -301,7 +349,12 @@ fn refine(a: Shape<'_>, b: Shape<'_>, xa: Vec<f64>, xb: Vec<f64>) -> Closest {
             // gap when the two are close together.
             let size = dot(pt, pt).max(dot(qt, qt)).sqrt();
             let noise = 8.0 * f64::EPSILON * (f + size * f.sqrt());
-            let flatter = ft <= f + noise && slope(&trial) < slope(&x);
+            // The slopes only when they decide it: not for a step that is
+            // plainly closer.
+            let flatter = ft >= f
+                && ft <= f + noise
+                && slope(&trial)
+                    < *slope_here.get_or_insert_with(|| slope_of(&x, p, &da[..na], q, &db[..nb]));
             if ft < f || flatter {
                 moved = trial
                     .iter()

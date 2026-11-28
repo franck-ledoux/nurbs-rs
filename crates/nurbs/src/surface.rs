@@ -1,6 +1,6 @@
 //! A rational tensor-product B-spline surface.
 
-use crate::basis::{basis_funs, ders_basis_funs, find_span};
+use crate::basis::{basis_funs, ders_basis_fixed, ders_basis_funs, find_span, MAX_DEGREE};
 use crate::curve::from_weighted;
 use crate::vector::{binomial, cross, scale, sub, unit, unweigh, weigh, V3, V4};
 use crate::{Curve, NurbsError};
@@ -173,6 +173,10 @@ impl Surface {
     /// `out[k][l]` is the derivative `k` times in `u` and `l` in `v`, for
     /// `k + l <= d` (A3.6 for the weighted surface, then A4.4).
     pub fn derivatives(&self, u: f64, v: f64, d: usize) -> Vec<Vec<V3>> {
+        if d <= 2 && self.fixed() {
+            let f = self.derivatives_fixed(u, v, d);
+            return f[..=d].iter().map(|row| row[..=d].to_vec()).collect();
+        }
         let (u, v) = self.clamp(u, v);
         let [p, q] = self.degree;
         let [nu, nv] = self.counts();
@@ -219,6 +223,64 @@ impl Surface {
             }
         }
         out
+    }
+
+    /// [`derivatives`](Self::derivatives) up to total order two, for
+    /// degrees up to [`MAX_DEGREE`], with no allocation: the same
+    /// operations in the same order, so the same bits. `out[k][l]` for
+    /// `k + l <= d`; the rest nought.
+    pub(crate) fn derivatives_fixed(&self, u: f64, v: f64, d: usize) -> [[V3; 3]; 3] {
+        let (u, v) = self.clamp(u, v);
+        let [p, q] = self.degree;
+        let [nu, nv] = self.counts();
+        let su = find_span(nu - 1, p, u, &self.knots[0]);
+        let sv = find_span(nv - 1, q, v, &self.knots[1]);
+        let du = ders_basis_fixed(su, u, p, d, &self.knots[0]);
+        let dv = ders_basis_fixed(sv, v, q, d, &self.knots[1]);
+        let mut a = [[[0.0; 4]; 3]; 3];
+        for k in 0..=d {
+            for l in 0..=d - k {
+                let mut sum = [0.0; 4];
+                for r in 0..=p {
+                    for s in 0..=q {
+                        let (i, j) = (su - p + r, sv - q + s);
+                        let pw = weigh(self.points[i][j], self.weights[i][j]);
+                        let f = du[k][r] * dv[l][s];
+                        for c in 0..4 {
+                            sum[c] += f * pw[c];
+                        }
+                    }
+                }
+                a[k][l] = sum;
+            }
+        }
+        let mut out = [[[0.0; 3]; 3]; 3];
+        for k in 0..=d {
+            for l in 0..=d - k {
+                let mut x = [a[k][l][0], a[k][l][1], a[k][l][2]];
+                for j in 1..=l {
+                    x = sub(x, scale(out[k][l - j], binomial(l, j) * a[0][j][3]));
+                }
+                for i in 1..=k {
+                    x = sub(x, scale(out[k - i][l], binomial(k, i) * a[i][0][3]));
+                    let mut y = [0.0; 3];
+                    for j in 1..=l {
+                        let f = binomial(l, j) * a[i][j][3];
+                        for c in 0..3 {
+                            y[c] += f * out[k - i][l - j][c];
+                        }
+                    }
+                    x = sub(x, scale(y, binomial(k, i)));
+                }
+                out[k][l] = scale(x, 1.0 / a[0][0][3]);
+            }
+        }
+        out
+    }
+
+    /// Whether both degrees are low enough to evaluate without allocating.
+    pub(crate) fn fixed(&self) -> bool {
+        self.degree[0] <= MAX_DEGREE && self.degree[1] <= MAX_DEGREE
     }
 
     /// The unit normal at `(u, v)`, `∂u × ∂v` normalised; nought where the

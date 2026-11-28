@@ -124,6 +124,85 @@ pub fn ders_basis_funs(i: usize, u: f64, p: usize, d: usize, knots: &[f64]) -> V
     out
 }
 
+/// The highest degree evaluated without the heap; past it, the same
+/// functions in vectors. Arrays of this size live on the stack.
+pub(crate) const MAX_DEGREE: usize = 8;
+const M: usize = MAX_DEGREE + 1;
+
+/// [`ders_basis_funs`] for a degree up to [`MAX_DEGREE`] and derivatives up
+/// to the second, with no allocation: the same operations in the same
+/// order, so the same bits. `out[k][j]` as there, for `k <= d`; the rest
+/// nought.
+pub(crate) fn ders_basis_fixed(
+    i: usize,
+    u: f64,
+    p: usize,
+    d: usize,
+    knots: &[f64],
+) -> [[f64; M]; 3] {
+    debug_assert!(p <= MAX_DEGREE && d <= 2);
+    let mut ndu = [[0.0; M]; M];
+    let mut left = [0.0; M];
+    let mut right = [0.0; M];
+    ndu[0][0] = 1.0;
+    for j in 1..=p {
+        left[j] = u - knots[i + 1 - j];
+        right[j] = knots[i + j] - u;
+        let mut saved = 0.0;
+        for r in 0..j {
+            ndu[j][r] = right[r + 1] + left[j - r];
+            let temp = ndu[r][j - 1] / ndu[j][r];
+            ndu[r][j] = saved + right[r + 1] * temp;
+            saved = left[j - r] * temp;
+        }
+        ndu[j][j] = saved;
+    }
+    let mut out = [[0.0; M]; 3];
+    for j in 0..=p {
+        out[0][j] = ndu[j][p];
+    }
+    let top = d.min(p);
+    let mut a = [[0.0; M]; 2];
+    for r in 0..=p {
+        let (mut s1, mut s2) = (0usize, 1usize);
+        a[0][0] = 1.0;
+        for k in 1..=top {
+            let mut dk = 0.0;
+            let rk = r as isize - k as isize;
+            let pk = p - k;
+            if r >= k {
+                a[s2][0] = a[s1][0] / ndu[pk + 1][rk as usize];
+                dk = a[s2][0] * ndu[rk as usize][pk];
+            }
+            let j1 = if rk >= -1 { 1 } else { (-rk) as usize };
+            let j2 = if r as isize - 1 <= pk as isize {
+                k - 1
+            } else {
+                p - r
+            };
+            for j in j1..=j2 {
+                let at = (rk + j as isize) as usize;
+                a[s2][j] = (a[s1][j] - a[s1][j - 1]) / ndu[pk + 1][at];
+                dk += a[s2][j] * ndu[at][pk];
+            }
+            if r <= pk {
+                a[s2][k] = -a[s1][k - 1] / ndu[pk + 1][r];
+                dk += a[s2][k] * ndu[r][pk];
+            }
+            out[k][r] = dk;
+            std::mem::swap(&mut s1, &mut s2);
+        }
+    }
+    let mut factor = p as f64;
+    for (k, row) in out.iter_mut().enumerate().skip(1).take(top) {
+        for x in row.iter_mut().take(p + 1) {
+            *x *= factor;
+        }
+        factor *= (p - k) as f64;
+    }
+    out
+}
+
 /// Every basis function at `u`, not only the ones that do not vanish:
 /// `n + 1` values, which add up to one.
 pub fn all_basis(n: usize, p: usize, u: f64, knots: &[f64]) -> Vec<f64> {
@@ -139,6 +218,41 @@ pub fn all_basis(n: usize, p: usize, u: f64, knots: &[f64]) -> Vec<f64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The arrays give the vectors' numbers, bit for bit, at every degree
+    /// they cover and every order up to the second: what lets them stand in
+    /// for the vectors without the page and the terminal parting.
+    #[test]
+    fn the_basis_on_the_stack_is_the_basis_in_vectors_to_the_bit() {
+        for p in 1..=MAX_DEGREE {
+            // Clamped, with interior knots repeated and not.
+            let mut knots = vec![0.0; p + 1];
+            for (k, x) in [0.13, 0.31, 0.31, 0.5, 0.77].iter().enumerate() {
+                if k < p + 3 {
+                    knots.push(*x);
+                }
+            }
+            knots.extend(vec![1.0; p + 1]);
+            let n = knots.len() - p - 2;
+            for step in 0..=200 {
+                let u = step as f64 / 200.0;
+                let i = find_span(n, p, u, &knots);
+                for d in 0..=2 {
+                    let heap = ders_basis_funs(i, u, p, d, &knots);
+                    let stack = ders_basis_fixed(i, u, p, d, &knots);
+                    for k in 0..=d {
+                        for j in 0..=p {
+                            assert_eq!(
+                                heap[k][j].to_bits(),
+                                stack[k][j].to_bits(),
+                                "degree {p}, order {d}, u = {u}: N[{j}]^({k})"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     #[test]
     fn the_basis_is_a_partition_of_unity_and_its_derivatives_match_differences() {

@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.1.3
+
+Projections 3.7 times faster from a sampling, 6.5 times from a seed, to
+the same bits.
+
+- **No allocation in evaluation.** The basis functions and their first and
+  second derivatives, and a curve's or a surface's derivatives up to the
+  second, in arrays on the stack for degrees up to eight: the same
+  operations in the same order as before, so the same numbers. Two thirds
+  of the time a projection took went to allocating and freeing vectors.
+- **Each shape evaluated once per Newton step**, to second order, instead
+  of three times; a trial step evaluates the point alone, and the slopes
+  only when the step is not plainly closer.
+
 ## 0.1.2
 
 - **A projection from where it already is.** `Curve::project_from` and

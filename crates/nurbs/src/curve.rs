@@ -1,6 +1,8 @@
 //! A rational B-spline curve in space.
 
-use crate::basis::{all_basis, basis_funs, ders_basis_funs, find_span};
+use crate::basis::{
+    all_basis, basis_funs, ders_basis_fixed, ders_basis_funs, find_span, MAX_DEGREE,
+};
 use crate::linalg::solve;
 use crate::vector::{binomial, cross, dot, mix4, norm, scale, sub, unweigh, weigh, V3, V4};
 use crate::NurbsError;
@@ -204,6 +206,9 @@ impl Curve {
     /// `k`-th (A4.2 — the derivatives of the weighted curve, then the
     /// quotient rule, order by order).
     pub fn derivatives(&self, u: f64, d: usize) -> Vec<V3> {
+        if d <= 2 && self.degree <= MAX_DEGREE {
+            return self.derivatives_fixed(u, d)[..=d].to_vec();
+        }
         let u = self.clamp(u);
         let p = self.degree;
         let span = find_span(self.n(), p, u, &self.knots);
@@ -219,6 +224,36 @@ impl Curve {
             }
         }
         let mut out: Vec<V3> = vec![[0.0; 3]; d + 1];
+        for k in 0..=d {
+            let mut v = [a[k][0], a[k][1], a[k][2]];
+            for i in 1..=k {
+                let f = binomial(k, i) * a[i][3];
+                v = sub(v, scale(out[k - i], f));
+            }
+            out[k] = scale(v, 1.0 / a[0][3]);
+        }
+        out
+    }
+
+    /// [`derivatives`](Self::derivatives) up to the second, for a degree up
+    /// to [`MAX_DEGREE`], with no allocation: the same operations in the
+    /// same order, so the same bits. Entries past `d` are nought.
+    pub(crate) fn derivatives_fixed(&self, u: f64, d: usize) -> [V3; 3] {
+        let u = self.clamp(u);
+        let p = self.degree;
+        let span = find_span(self.n(), p, u, &self.knots);
+        let nders = ders_basis_fixed(span, u, p, d, &self.knots);
+        let mut a = [[0.0; 4]; 3];
+        for k in 0..=d {
+            for j in 0..=p {
+                let i = span - p + j;
+                let pw = weigh(self.points[i], self.weights[i]);
+                for c in 0..4 {
+                    a[k][c] += nders[k][j] * pw[c];
+                }
+            }
+        }
+        let mut out: [V3; 3] = [[0.0; 3]; 3];
         for k in 0..=d {
             let mut v = [a[k][0], a[k][1], a[k][2]];
             for i in 1..=k {
