@@ -173,3 +173,22 @@ fn the_hausdorff_distance_of_concentric_circles_is_the_gap_between_them() {
     let h = hausdorff(Shape::Curve(&short), Shape::Curve(&long), 31);
     assert!(near(h, 2.0, 1e-12), "{h}");
 }
+
+/// Started from a seed near the answer, a projection lands where the full
+/// search does, to the last digits; started from none, it is the full
+/// search.
+#[test]
+fn a_projection_from_a_seed_lands_where_the_full_search_does() {
+    let s = sphere([0.0; 3], Z, 1.5).unwrap();
+    let c = circle([0.0; 3], X, Y, 2.0).unwrap();
+    for p in scattered(50, [-3.0; 3], [3.0; 3]) {
+        let (uv, q, d) = s.project(p);
+        let near = [uv[0] + 0.03, uv[1] - 0.02];
+        let (_, q2, d2) = s.project_from(p, &[near]);
+        assert!(apart(q, q2) < 1e-11 && (d - d2).abs() < 1e-12, "{p:?}");
+        assert_eq!(s.project_from(p, &[]), s.project(p));
+        let (t, q, _) = c.project(p);
+        let (_, q2, _) = c.project_from(p, &[t + 0.02]);
+        assert!(apart(q, q2) < 1e-11, "{p:?}");
+    }
+}

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.2
+
+- **A projection from where it already is.** `Curve::project_from` and
+  `Surface::project_from` start the search from parameters given — a
+  tessellation's, say — instead of sampling the whole shape first; and
+  `distance::closest_from` does the same for any two shapes. Where the
+  seeds lead, at a fraction of the cost: what gecko-rs's exact geometry
+  projects every node of a mesh with.
+
 ## 0.1.1
 
 Projections exact to 1e-11, where they were off by up to a few 1e-10, or

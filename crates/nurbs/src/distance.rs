@@ -331,11 +331,48 @@ fn refine(a: Shape<'_>, b: Shape<'_>, xa: Vec<f64>, xb: Vec<f64>) -> Closest {
     }
 }
 
+/// The nearest points of two shapes, the search started from the seeds
+/// given — each the parameters of the first shape and of the second —
+/// rather than from a sampling of both: for a caller that already knows
+/// roughly where they are, from a tessellation, at a fraction of the cost.
+/// The best of the seeds' answers wins, the first of equals.
+///
+/// It finds the minimum the seeds lead to, and only that: seeds from far
+/// away find a minimum far away. With no seeds, it is [`closest`].
+pub fn closest_from(a: Shape<'_>, b: Shape<'_>, seeds: &[(Vec<f64>, Vec<f64>)]) -> Closest {
+    let mut best: Option<Closest> = None;
+    for (xa, xb) in seeds {
+        let found = refine(a, b, clamp(&a, xa), clamp(&b, xb));
+        if best.as_ref().is_none_or(|b| found.distance < b.distance) {
+            best = Some(found);
+        }
+    }
+    best.unwrap_or_else(|| closest(a, b))
+}
+
+/// Parameters held inside a shape's domain.
+fn clamp(shape: &Shape<'_>, x: &[f64]) -> Vec<f64> {
+    shape
+        .bounds()
+        .iter()
+        .zip(x)
+        .map(|((lo, hi), v)| v.max(*lo).min(*hi))
+        .collect()
+}
+
 impl Curve {
     /// The point of the curve nearest `p`: its parameter, the point, and
     /// how far it is.
     pub fn project(&self, p: V3) -> (f64, V3, f64) {
         let c = closest(Shape::Curve(self), Shape::Point(p));
+        (c.first[0], c.on_first, c.distance)
+    }
+
+    /// The same, the search started from these parameters instead of a
+    /// sampling of the whole curve: see [`closest_from`].
+    pub fn project_from(&self, p: V3, seeds: &[f64]) -> (f64, V3, f64) {
+        let seeds: Vec<_> = seeds.iter().map(|&t| (vec![t], vec![])).collect();
+        let c = closest_from(Shape::Curve(self), Shape::Point(p), &seeds);
         (c.first[0], c.on_first, c.distance)
     }
 }
@@ -345,6 +382,14 @@ impl Surface {
     /// how far it is.
     pub fn project(&self, p: V3) -> ([f64; 2], V3, f64) {
         let c = closest(Shape::Surface(self), Shape::Point(p));
+        ([c.first[0], c.first[1]], c.on_first, c.distance)
+    }
+
+    /// The same, the search started from these parameters instead of a
+    /// sampling of the whole surface: see [`closest_from`].
+    pub fn project_from(&self, p: V3, seeds: &[[f64; 2]]) -> ([f64; 2], V3, f64) {
+        let seeds: Vec<_> = seeds.iter().map(|uv| (uv.to_vec(), vec![])).collect();
+        let c = closest_from(Shape::Surface(self), Shape::Point(p), &seeds);
         ([c.first[0], c.first[1]], c.on_first, c.distance)
     }
 }
