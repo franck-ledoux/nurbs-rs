@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.3.0
+
+What a curved blocking needs to keep its cells' shapes across cuts,
+pillows and smoothing.
+
+- **`Spline`**, a tensor-product B-spline of one, two or three parameters
+  whose values are weighted points: a rational curve, surface or volume
+  before it is projected, and closed under sums and differences, which a
+  NURBS is not. Knot insertion, refinement, degree elevation, splits,
+  pieces, iso-curves and iso-surfaces, a direction reversed or the
+  directions reordered — all exact; two splines brought onto one footing
+  (`compatible`, `onto`); and `fit_interior`, the least-squares fit of the
+  interior control points to a grid of values with the boundary kept,
+  solved one direction at a time, which on a grid is the whole tensor fit.
+- `Curve::homogeneous`, `Surface::homogeneous`, `Volume::homogeneous`, and
+  back with `Spline::to_curve`, `to_surface`, `to_volume`.
+- `knot_union`: every knot of two vectors, each as often as the more of
+  the two has it.
+
 ## 0.2.0
 
 What curved blocks are built from: NURBS all the way, rational, exact.

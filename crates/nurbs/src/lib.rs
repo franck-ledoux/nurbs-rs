@@ -46,12 +46,14 @@ pub mod distance;
 mod fit;
 mod linalg;
 pub mod shapes;
+mod spline;
 mod surface;
 mod vector;
 mod volume;
 
 pub use curve::{merged_knots, Curve};
 pub use distance::{Closest, Shape};
+pub use spline::{union as knot_union, Spline};
 pub use surface::Surface;
 pub use volume::Volume;
 

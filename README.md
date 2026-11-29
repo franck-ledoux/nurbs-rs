@@ -33,6 +33,7 @@ deterministic too.
 | `Curve` | rational B-spline curve: `eval`, `derivatives`, `tangent`, `curvature`, `de_boor`, `basis_at`, `insert_knot`, `split`, `elevate`, `compatible`, `refined_to`, `with_unit_end_weights`, `reversed`, `project`, `fit` |
 | `Surface` | rational tensor-product surface: `eval`, `derivatives`, `normal`, `iso_u` / `iso_v`, `insert_knot_u` / `_v`, `elevate_u` / `_v`, `project`, `coons`, `refit_interior` |
 | `Volume` | rational trivariate volume: `eval`, `derivatives`, `jacobian`, `face`, `insert_knot`, `elevate`, `refined_to`, `tfi` |
+| `Spline` | a curve, surface or volume in homogeneous coordinates, where they can be added and taken apart: `plus`, `minus`, `compatible`, `onto`, `split`, `piece`, `iso`, `reversed`, `permuted`, `fit_interior`, and `homogeneous` / `to_curve` / `to_surface` / `to_volume` |
 | `merged_knots` | the coarsest knot vector several refine to |
 | `shapes` | `line`, `bezier`, `arc`, `circle`, `bilinear`, `extrude`, `revolve`, `cylinder`, `cone`, `sphere`, `torus` — the round ones exact |
 | `distance` | `curve_curve`, `curve_surface`, `surface_surface`: the nearest points and how far apart; `hausdorff`, sampled |

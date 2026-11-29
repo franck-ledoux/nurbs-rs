@@ -128,7 +128,7 @@ impl Surface {
         Surface::new(self.degree, all, self.points.clone(), self.weights.clone())
     }
 
-    fn counts(&self) -> [usize; 2] {
+    pub(crate) fn counts(&self) -> [usize; 2] {
         [self.points.len(), self.points[0].len()]
     }
 
